@@ -32,8 +32,7 @@ OUTPUT_PNG = os.path.join(
 tasks = {
     "sin": "Sin-to-Cos$^2$",
     "mg": "Mackey-Glass",
-    "lor": "Lorenz",
-    "narma": "NARMA-10"
+    "lor": "Lorenz"
 }
 
 constraints = [
@@ -66,6 +65,7 @@ distribution_labels = {
 color_readin = "steelblue"
 color_reservoir = "#E57373"
 color_interaction = "#E1AD01"
+color_interaction_hatch = "#8A6800"
 
 
 # ==========================================================
@@ -245,8 +245,8 @@ for i, (task_key, task_label) in enumerate(tasks.items()):
                 width=0.65,
                 bottom=bottom,
                 color=color_readin,
-                edgecolor="white",
-                linewidth=2.5,
+                edgecolor="none",
+                linewidth=0,
                 zorder=2
             )
 
@@ -262,8 +262,8 @@ for i, (task_key, task_label) in enumerate(tasks.items()):
                 width=0.65,
                 bottom=bottom,
                 color=color_reservoir,
-                edgecolor="white",
-                linewidth=2.5,
+                edgecolor="none",
+                linewidth=0,
                 zorder=3
             )
 
@@ -279,8 +279,8 @@ for i, (task_key, task_label) in enumerate(tasks.items()):
                 width=0.65,
                 bottom=bottom,
                 color=color_interaction,
-                edgecolor="white",
-                linewidth=2.5,
+                edgecolor=color_interaction_hatch,
+                linewidth=0,
                 hatch="///",
                 zorder=2
             )
@@ -364,19 +364,21 @@ fig.supylabel(
 handles = [
     Patch(
         facecolor=color_readin,
-        edgecolor="black",
+        edgecolor="none",
+        linewidth=0,
         label=r"$\tilde{\alpha}_{\mathrm{read\text{-}in}}$"
     ),
     Patch(
         facecolor=color_reservoir,
-        edgecolor="black",
+        edgecolor="none",
+        linewidth=0,
         label=r"$\tilde{\alpha}_{\mathrm{reservoir}}$"
     ),
     Patch(
         facecolor=color_interaction,
-        edgecolor="white",
+        edgecolor=color_interaction_hatch,
         hatch="///",
-        linewidth=1.2,
+        linewidth=0,
         label=r"$\tilde{\alpha}_{\mathrm{interaction}}$"
     )
 ]

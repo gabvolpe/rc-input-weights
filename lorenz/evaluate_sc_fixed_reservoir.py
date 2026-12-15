@@ -33,6 +33,8 @@ SET_CONSTRAINT = "1"
 RESULTS_DIR = os.path.join(os.path.dirname(__file__), "outputs", "fixed-reservoir")
 WASHOUT     = 0  # transient timesteps excluded from scoring
 
+EXCEL_WISHED = True
+
 DISTRIBUTIONS = ["uniform", "gaussian", "double_gaussian", "laplace", "power_law"]
 
 DIST_LABELS = {
@@ -313,3 +315,556 @@ plt.savefig(os.path.join(RESULTS_DIR, "sc"+SET_CONSTRAINT+"_r2_heatmap.png"), dp
 plt.savefig(os.path.join(RESULTS_DIR, "sc"+SET_CONSTRAINT+"_r2_heatmap.pdf"))
 plt.show()
 print(f"Saved plot → {os.path.join(RESULTS_DIR, "sc"+SET_CONSTRAINT+"_r2_heatmap.png")}")
+
+
+
+# ------------------------------------------------------------------ #
+# ------------------------------------------------------------------ #
+# Number of outer and inner trials
+# ------------------------------------------------------------------ #
+# ------------------------------------------------------------------ #
+
+N_OUTER = 50     # Number of fixed reservoirs
+M_INNER = 100    # Number of read-in realizations per reservoir
+
+
+# ------------------------------------------------------------------ #
+# ------------------------------------------------------------------ #
+# Build Excel table: R² per (reservoir, read-in sample, distribution)
+# ------------------------------------------------------------------ #
+# ------------------------------------------------------------------ #
+
+if EXCEL_WISHED:
+
+    import pandas as pd
+    import numpy as np
+    import os
+
+    rows = []
+
+    for dist in DISTRIBUTIONS:
+        for oid in outer_ids:
+
+            scores = r2_data[dist][oid]   # 1D array: inner trials
+
+            for inner_id, r2 in enumerate(scores):
+
+                rows.append({
+                    "Fixed-Reservoir Nr.": oid,
+                    "Readin Nr.": inner_id,
+                    dist: r2
+                })
+
+    df_long = pd.DataFrame(rows)
+
+    # ------------------------------------------------------------------ #
+    # Pivot to required format
+    # ------------------------------------------------------------------ #
+
+    df_wide = df_long.pivot_table(
+        index=[
+            "Fixed-Reservoir Nr.",
+            "Readin Nr."
+        ],
+        values=DISTRIBUTIONS,
+        aggfunc="first"
+    ).reset_index()
+
+    # ------------------------------------------------------------------ #
+    # Rename distribution columns for nicer output
+    # ------------------------------------------------------------------ #
+
+    df_wide = df_wide.rename(columns={
+        "uniform": "Uniform",
+        "gaussian": "Gaussian",
+        "double_gaussian": "Double Gaussian",
+        "laplace": "Laplace",
+        "power_law": "Power-Law",
+    })
+
+    # ------------------------------------------------------------------ #
+    # Save main R² Excel file
+    # ------------------------------------------------------------------ #
+
+    excel_path = os.path.join(
+        RESULTS_DIR,
+        f"sc{SET_CONSTRAINT}_r2_fixed-reservoir_NEW.xlsx"
+    )
+
+    df_wide.to_excel(
+        excel_path,
+        index=False
+    )
+
+    print(f"Saved Excel → {excel_path}")
+
+
+    # ------------------------------------------------------------------ #
+    # Load main R² Excel
+    # ------------------------------------------------------------------ #
+
+    input_excel = os.path.join(
+        RESULTS_DIR,
+        f"sc{SET_CONSTRAINT}_r2_fixed-reservoir_NEW.xlsx"
+    )
+
+    df = pd.read_excel(input_excel)
+
+    df.columns = df.columns.str.strip()
+
+
+    # ------------------------------------------------------------------ #
+    # Distribution columns
+    # ------------------------------------------------------------------ #
+
+    DISTRIBUTION_COLUMNS = [
+        "Uniform",
+        "Gaussian",
+        "Double Gaussian",
+        "Laplace",
+        "Power-Law"
+    ]
+
+
+    # ------------------------------------------------------------------ #
+    # Enforce numeric values
+    # ------------------------------------------------------------------ #
+
+    for col in DISTRIBUTION_COLUMNS:
+
+        df[col] = pd.to_numeric(
+            df[col],
+            errors="coerce"
+        )
+
+
+    # ------------------------------------------------------------------ #
+    # Check number of outer trials
+    # ------------------------------------------------------------------ #
+
+    reservoir_ids = (
+        df["Fixed-Reservoir Nr."]
+        .dropna()
+        .unique()
+    )
+
+    n_outer_actual = len(reservoir_ids)
+
+    if n_outer_actual != N_OUTER:
+
+        print(
+            f"Warning: expected {N_OUTER} reservoirs, "
+            f"but found {n_outer_actual}."
+        )
+
+
+    # ------------------------------------------------------------------ #
+    # Check number of inner trials for every reservoir
+    # ------------------------------------------------------------------ #
+
+    for r_id in reservoir_ids:
+
+        n_inner_actual = (
+            df.loc[
+                df["Fixed-Reservoir Nr."] == r_id,
+                "Readin Nr."
+            ]
+            .nunique()
+        )
+
+        if n_inner_actual != M_INNER:
+
+            print(
+                f"Warning: reservoir {r_id} contains "
+                f"{n_inner_actual} read-in realizations "
+                f"instead of {M_INNER}."
+            )
+
+
+    # ------------------------------------------------------------------ #
+    # Output Excel
+    # ------------------------------------------------------------------ #
+
+    output_excel = os.path.join(
+        RESULTS_DIR,
+        f"sc{SET_CONSTRAINT}_variance_fixed-reservoir_NEW.xlsx"
+    )
+
+
+    # ------------------------------------------------------------------ #
+    # Compute fixed-reservoir variance components
+    # ------------------------------------------------------------------ #
+
+    summary_rows = []
+
+
+    for dist in DISTRIBUTION_COLUMNS:
+
+        # -------------------------------------------------------------- #
+        # Storage for reservoir-specific quantities
+        # -------------------------------------------------------------- #
+
+        within_vars = []
+        reservoir_means = []
+
+
+        # -------------------------------------------------------------- #
+        # Loop over fixed reservoirs
+        # -------------------------------------------------------------- #
+
+        for r_id in reservoir_ids:
+
+            vals = (
+                df.loc[
+                    df["Fixed-Reservoir Nr."] == r_id,
+                    dist
+                ]
+                .dropna()
+                .values
+            )
+
+            # ---------------------------------------------------------- #
+            # Only calculate sample variance when at least two
+            # read-in realizations are available.
+            # ---------------------------------------------------------- #
+
+            if len(vals) > 1:
+
+                # ------------------------------------------------------ #
+                # Reservoir-specific mean:
+                #
+                # \bar{Y}_i^{FR}
+                # ------------------------------------------------------ #
+
+                reservoir_mean = np.mean(vals)
+
+                # ------------------------------------------------------ #
+                # Within-reservoir sample variance:
+                #
+                # S_{I,i}²
+                #
+                # This corresponds to the sample variance with
+                # denominator M - 1.
+                # ------------------------------------------------------ #
+
+                within_var = np.var(
+                    vals,
+                    ddof=1
+                )
+
+                reservoir_means.append(
+                    reservoir_mean
+                )
+
+                within_vars.append(
+                    within_var
+                )
+
+
+        # -------------------------------------------------------------- #
+        # T_I
+        #
+        # Average within-reservoir sample variance:
+        #
+        # T_I = E_X2[
+        #          Var_X1(E | X2)
+        #       ]
+        #
+        # = V_read-in + V_interaction
+        #
+        # -------------------------------------------------------------- #
+
+        if len(within_vars) > 0:
+
+            T_I = np.mean(
+                within_vars
+            )
+
+        else:
+
+            T_I = np.nan
+
+
+        # -------------------------------------------------------------- #
+        # B_R
+        #
+        # Variance of the reservoir-specific sample means:
+        #
+        # B_R =
+        # 1/(N-1) sum_i
+        # (
+        #     \bar{Y}_i^{FR}
+        #     -
+        #     \bar{\bar{Y}}^{FR}
+        # )²
+        #
+        # -------------------------------------------------------------- #
+
+        if len(reservoir_means) > 1:
+
+            B_R = np.var(
+                reservoir_means,
+                ddof=1
+            )
+
+        else:
+
+            B_R = np.nan
+
+
+        # -------------------------------------------------------------- #
+        # V_reservoir
+        #
+        # Finite-sampling-corrected reservoir contribution:
+        #
+        # V_reservoir =
+        # B_R - T_I / M
+        #
+        # The correction removes the variance caused by estimating
+        # each reservoir-specific mean from only M read-in samples.
+        # -------------------------------------------------------------- #
+
+        if (
+            np.isfinite(B_R)
+            and np.isfinite(T_I)
+            and M_INNER > 0
+        ):
+
+            V_reservoir = (
+                B_R
+                - T_I / M_INNER
+            )
+
+        else:
+
+            V_reservoir = np.nan
+
+
+        # -------------------------------------------------------------- #
+        # All observed R² values
+        # -------------------------------------------------------------- #
+
+        all_values = (
+            df[dist]
+            .dropna()
+            .values
+        )
+
+
+        # -------------------------------------------------------------- #
+        # Mean R²
+        # -------------------------------------------------------------- #
+
+        if len(all_values) > 0:
+
+            mean_r2 = np.mean(
+                all_values
+            )
+
+        else:
+
+            mean_r2 = np.nan
+
+
+        # -------------------------------------------------------------- #
+        # V_total_FR
+        #
+        # Total sample variance of all R² observations in the
+        # fixed-reservoir experiment.
+        #
+        # This is the directly observed total variance in the FR
+        # experiment and is kept separately from the three-component
+        # variance decomposition because the latter requires the
+        # complementary fixed-read-in experiment.
+        # -------------------------------------------------------------- #
+
+        if len(all_values) > 1:
+
+            V_total_FR = np.var(
+                all_values,
+                ddof=1
+            )
+
+        else:
+
+            V_total_FR = np.nan
+
+
+        # -------------------------------------------------------------- #
+        # Store results
+        #
+        # Only quantities that can be calculated from the
+        # fixed-reservoir experiment are included.
+        #
+        # V_total_FR is intentionally placed after V_reservoir.
+        # -------------------------------------------------------------- #
+
+        summary_rows.append({
+
+            "Distribution": dist,
+
+            "N_outer": N_OUTER,
+
+            "M_inner": M_INNER,
+
+            "Mean R2": mean_r2,
+
+            "T_I": T_I,
+
+            "B_R": B_R,
+
+            "V_reservoir": V_reservoir,
+
+            "V_total_FR": V_total_FR
+
+        })
+
+
+    # ------------------------------------------------------------------ #
+    # Create summary DataFrame
+    # ------------------------------------------------------------------ #
+
+    df_summary = pd.DataFrame(
+        summary_rows
+    )
+
+
+    # ------------------------------------------------------------------ #
+    # Explicitly enforce column order
+    # ------------------------------------------------------------------ #
+
+    summary_columns = [
+
+        "Distribution",
+
+        "N_outer",
+
+        "M_inner",
+
+        "Mean R2",
+
+        "T_I",
+
+        "B_R",
+
+        "V_reservoir",
+
+        "V_total_FR"
+
+    ]
+
+    df_summary = df_summary[
+        summary_columns
+    ]
+
+
+    # ------------------------------------------------------------------ #
+    # Save variance summary
+    # ------------------------------------------------------------------ #
+
+    df_summary.to_excel(
+        output_excel,
+        index=False
+    )
+
+    print(
+        f"Variance summary saved → {output_excel}"
+    )
+
+
+    # ------------------------------------------------------------------ #
+    # Further Variance Sheets per Distribution
+    # ------------------------------------------------------------------ #
+
+    with pd.ExcelWriter(
+        output_excel,
+        engine="openpyxl",
+        mode="a",
+        if_sheet_exists="replace"
+    ) as writer:
+
+        for dist in DISTRIBUTION_COLUMNS:
+
+            rows = []
+
+
+            for r_id in reservoir_ids:
+
+                vals = (
+                    df.loc[
+                        df["Fixed-Reservoir Nr."] == r_id,
+                        dist
+                    ]
+                    .dropna()
+                    .values
+                )
+
+
+                if len(vals) == 0:
+
+                    min_r2 = np.nan
+                    max_r2 = np.nan
+                    var_r2 = np.nan
+
+                elif len(vals) == 1:
+
+                    min_r2 = np.min(vals)
+                    max_r2 = np.max(vals)
+                    var_r2 = np.nan
+
+                else:
+
+                    min_r2 = np.min(vals)
+                    max_r2 = np.max(vals)
+
+                    var_r2 = np.var(
+                        vals,
+                        ddof=1
+                    )
+
+
+                rows.append({
+
+                    "Fixed-Reservoir Nr.": r_id,
+
+                    "Min R2": min_r2,
+
+                    "Max R2": max_r2,
+
+                    "Variance": var_r2
+
+                })
+
+
+            # ---------------------------------------------------------- #
+            # Create per-distribution DataFrame
+            # ---------------------------------------------------------- #
+
+            df_stats = pd.DataFrame(
+                rows
+            )
+
+
+            # ---------------------------------------------------------- #
+            # Excel sheet name
+            # ---------------------------------------------------------- #
+
+            sheet_name = (
+                f"{dist}_minmax"
+            )[:31]
+
+
+            # ---------------------------------------------------------- #
+            # Save sheet
+            # ---------------------------------------------------------- #
+
+            df_stats.to_excel(
+                writer,
+                sheet_name=sheet_name,
+                index=False
+            )
+
+
+    print(
+        f"Min/Max variance sheets saved → {output_excel}"
+    )
