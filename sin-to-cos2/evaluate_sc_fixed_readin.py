@@ -162,58 +162,6 @@ plt.show()
 
 print("Saved violin plot")
 
-# ------------------------------------------------------------
-# BEST PREDICTIONS
-# ------------------------------------------------------------
-best_preds = {}
-
-for d in DISTRIBUTIONS:
-    data = preds[d]
-    ts = data[:, 2:]
-
-    scores = np.array([
-        r2_score(gt, row, washout=WASHOUT)
-        for row in ts
-    ])
-
-    best_idx = np.argmax(scores)
-
-    best_preds[d] = {
-        "best": ts[best_idx],
-        "score": scores[best_idx],
-        "median": np.median(ts, axis=0),
-        "lo": ts.min(axis=0),
-        "hi": ts.max(axis=0),
-    }
-
-t = np.arange(len(gt))[WASHOUT:]
-gt_plot = gt[WASHOUT:]
-
-fig, ax = plt.subplots(figsize=(12, 4))
-
-ax.plot(t, gt_plot, color="black", linewidth=1.5, label="Ground truth")
-
-for d in DISTRIBUTIONS:
-    color = DIST_COLORS[d]
-    dres = best_preds[d]
-
-    ax.fill_between(t, dres["lo"][WASHOUT:], dres["hi"][WASHOUT:], alpha=0.15, color=color)
-    ax.plot(t, dres["median"][WASHOUT:], linestyle="--", color=color, alpha=0.7)
-    ax.plot(t, dres["best"][WASHOUT:], color=color,
-            label=f"{DIST_LABELS[d]} (best {dres['score']:.3f})")
-
-ax.set_title(f"SC{SET_CONSTRAINT} Fixed-Read-in — Ground truth vs. predictions per distribution\n"
-             "solid: best | dashed: median | shaded: full range")
-ax.set_xlabel("Timestep")
-ax.set_ylabel("Output")
-ax.legend(fontsize=8)
-
-plt.tight_layout()
-plt.savefig(os.path.join(RESULTS_DIR, "sc"+SET_CONSTRAINT+"_best_predictions.png"), dpi=150)
-plt.savefig(os.path.join(RESULTS_DIR, "sc"+SET_CONSTRAINT+"_best_prediction.pdf"))
-plt.show()
-
-print("Saved best prediction plot")
 
 # ------------------------------------------------------------
 # VARIANCE DECOMPOSITION (CORRECTED)

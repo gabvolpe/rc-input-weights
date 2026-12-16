@@ -4,7 +4,6 @@ Evaluation: Fixed-Reservoir experiment for specified SC — Lorenz.
 Loads results from lorenz/outputs/fixed-reservoir/, computes R² scores per
 (reservoir, read-in sample, distribution), and produces:
 - grouped violin plot
-- best-prediction plot
 - variance decomposition
 - R² heatmap
 
@@ -137,67 +136,6 @@ plt.savefig(os.path.join(RESULTS_DIR, "sc"+SET_CONSTRAINT+"_r2_violin.png"), dpi
 plt.savefig(os.path.join(RESULTS_DIR, "sc"+SET_CONSTRAINT+"_r2_violin.pdf"))
 plt.show()
 print(f"Saved plot → {os.path.join(RESULTS_DIR, "sc"+SET_CONSTRAINT+"_r2_violin.png")}")
-
-# ------------------------------------------------------------------ #
-# Best-prediction plot: ground truth + best prediction per distribution
-# with shaded range and median across all trials
-# ------------------------------------------------------------------ #
-# For each distribution:
-#   - best prediction: row with highest R² across all outer/inner trials
-#   - shaded band: min–max range across all rows per timestep (post-washout)
-#   - dashed line: median across all rows per timestep (post-washout)
-best_preds = {}
-for dist in DISTRIBUTIONS:
-    data   = preds[dist]                    # (n_rows, 2 + n_time)
-    ts_all = data[:, 2:]                    # (n_rows, n_time)
-    scores = np.array([
-        r2_score(gt_seq, row, washout=WASHOUT)
-        for row in ts_all
-    ])
-    best_preds[dist] = {
-        "best":   (ts_all[np.argmax(scores)], scores.max()),
-        "median": np.median(ts_all, axis=0),
-        "lo":     ts_all.min(axis=0),
-        "hi":     ts_all.max(axis=0),
-    }
-
-timesteps = np.arange(len(gt_seq))
-t = timesteps[WASHOUT:]
-
-fig, ax = plt.subplots(figsize=(12, 4))
-
-ax.plot(t, gt_seq[WASHOUT:],
-        color="black", linewidth=1.5, label="Ground truth", zorder=10)
-
-for dist in DISTRIBUTIONS:
-    d     = best_preds[dist]
-    color = DIST_COLORS[dist]
-    ts, r2 = d["best"]
-
-    # shaded range: full spread of all predictions
-    ax.fill_between(t, d["lo"][WASHOUT:], d["hi"][WASHOUT:],
-                    color=color, alpha=0.15)
-
-    # median across all trials
-    ax.plot(t, d["median"][WASHOUT:],
-            color=color, linewidth=1.0, linestyle="--", alpha=0.7)
-
-    # best single prediction
-    ax.plot(t, ts[WASHOUT:],
-            color=color, linewidth=1.0, alpha=0.9,
-            label=f"{DIST_LABELS[dist]} (best R²={r2:.3f})")
-
-ax.set_xlabel("Timestep")
-ax.set_ylabel("Output")
-ax.set_title(f"SC{SET_CONSTRAINT} Fixed-Reservoir — Ground truth vs. predictions per distribution\n"
-             "solid: best | dashed: median | shaded: full range")
-ax.legend(loc="upper right", framealpha=0.9, fontsize=8)
-
-plt.tight_layout()
-plt.savefig(os.path.join(RESULTS_DIR, "sc"+SET_CONSTRAINT+"_best_predictions.png"), dpi=150)
-plt.savefig(os.path.join(RESULTS_DIR, "sc"+SET_CONSTRAINT+"_best_predictions.pdf"))
-plt.show()
-print(f"Saved plot → {os.path.join(RESULTS_DIR, "sc"+SET_CONSTRAINT+"_best_predictions.png")}")
 
 # ------------------------------------------------------------------ #
 # Variance decomposition: reservoir vs. read-in contribution
